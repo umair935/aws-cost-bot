@@ -1,0 +1,88 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: Daily AWS cost summary sent to Telegram and/or email, with budget alerts.
+
+Parameters:
+  TelegramChatId:
+    Type: String
+    Default: ""
+    Description: Telegram chat ID to send the report to. Leave empty to skip Telegram.
+  TelegramTokenParameter:
+    Type: String
+    Default: /cost-bot/telegram-token
+    AllowedPattern: ^/.+
+    Description: Name of the SSM SecureString parameter that holds the bot token (starts with /).
+  EmailFrom:
+    Type: String
+    Default: ""
+    Description: SES-verified sender address. Leave empty to skip email.
+  EmailTo:
+    Type: String
+    Default: ""
+  MonthlyBudgetUsd:
+    Type: String
+    Default: ""
+    Description: Alert when month-to-date or forecast spend goes over this amount.
+  DailyAlertUsd:
+    Type: String
+    Default: ""
+    Description: Alert when a single day's spend goes over this amount.
+  Schedule:
+    Type: String
+    Default: cron(0 4 * * ? *)
+    Description: When to run, in UTC. The default is 09:00 in Pakistan.
+
+Conditions:
+  HasEmail: !And
+    - !Not [!Equals [!Ref EmailFrom, ""]]
+    - !Not [!Equals [!Ref EmailTo, ""]]
+
+Resources:
+  CostBotFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: cost_bot.app.handler
+      Runtime: python3.13
+      Architectures: [arm64]
+      MemorySize: 128
+      Timeout: 30
+      Environment:
+        Variables:
+          TELEGRAM_CHAT_ID: !Ref TelegramChatId
+          TELEGRAM_TOKEN_PARAMETER: !Ref TelegramTokenParameter
+          EMAIL_FROM: !Ref EmailFrom
+          EMAIL_TO: !Ref EmailTo
+          MONTHLY_BUDGET_USD: !Ref MonthlyBudgetUsd
+          DAILY_ALERT_USD: !Ref DailyAlertUsd
+      Events:
+        Daily:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: !Ref Schedule
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - ce:GetCostAndUsage
+                - ce:GetCostForecast
+              Resource: "*"
+            - Effect: Allow
+              Action: ssm:GetParameter
+              Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${TelegramTokenParameter}
+            - !If
+              - HasEmail
+              - Effect: Allow
+                Action: ses:SendEmail
+                Resource: "*"
+              - !Ref AWS::NoValue
+
+  CostBotLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${CostBotFunction}
+      RetentionInDays: 14
+
+Outputs:
+  FunctionName:
+    Value: !Ref CostBotFunction
