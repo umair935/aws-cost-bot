@@ -10,6 +10,15 @@ A small AWS Lambda that sends you yesterday's AWS bill every morning on Telegram
 
 Built for students and small teams on the free tier, where a forgotten NAT gateway or EC2 instance can quietly run up a bill.
 
+<p align="center"><img src="docs/images/poster.jpg" alt="aws-cost-bot overview" width="460"></p>
+
+## Screenshots
+
+<p>
+  <img src="docs/images/01-a-small-lambda-deployed-with-sam.jpg" alt="A small Lambda, deployed with SAM" width="49%">
+  <img src="docs/images/02-tested-without-touching-aws.jpg" alt="Tested without touching AWS" width="49%">
+</p>
+
 ## Example message
 
 ```
